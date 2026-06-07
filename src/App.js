@@ -1,3 +1,10 @@
+// ─── HillSafe NGO Dashboard — Fixed & Enhanced ────────────────────────────────
+// Fixes applied:
+//   ✅ Photo & description shown in pin detail for better verification
+//   ✅ Verify/Reject buttons shown ONLY for pending pins (NGO workflow)
+//   ✅ Photo modal / lightbox for clear viewing
+//   ✅ Pending tab added for focused NGO review queue
+
 import { useState, useEffect } from 'react';
 import { fetchAllPins, fetchStats, updatePinStatus, deletePin, exportToCSV } from './supabase';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
@@ -11,7 +18,7 @@ const s = {
   badge:     (color) => ({ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 20, border: '1px solid ' + color, backgroundColor: color + '22', color }),
   nav:       { display: 'flex', gap: 4, marginLeft: 32 },
   navBtn:    (active) => ({ padding: '6px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, background: active ? C.accent : 'transparent', color: active ? C.bg : C.muted, transition: 'all .15s' }),
-  main:      { padding: 24, maxWidth: 1200, margin: '0 auto' },
+  main:      { padding: 24, maxWidth: 1280, margin: '0 auto' },
   grid4:     { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 },
   grid2:     { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 },
   card:      { background: C.card, border: '1px solid ' + C.border, borderRadius: 16, padding: 20 },
@@ -21,10 +28,19 @@ const s = {
   table:     { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
   th:        { textAlign: 'left', padding: '10px 12px', color: C.muted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, borderBottom: '1px solid ' + C.border, background: C.surface },
   td:        { padding: '10px 12px', borderBottom: '1px solid ' + C.border + '88', verticalAlign: 'middle' },
-  btn:       (color) => ({ padding: '5px 12px', border: '1px solid ' + (color || C.border), borderRadius: 8, background: (color || C.border) + '22', color: color || C.muted, cursor: 'pointer', fontSize: 12, fontWeight: 600 }),
+  btn:       (color) => ({ padding: '5px 12px', border: '1px solid ' + (color || C.border), borderRadius: 8, background: (color || C.border) + '22', color: color || C.muted, cursor: 'pointer', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }),
   input:     { background: C.card, border: '1px solid ' + C.border, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' },
   row:       { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   dot:       (color) => ({ width: 10, height: 10, borderRadius: 5, background: color, display: 'inline-block', marginRight: 6 }),
+
+  // Photo modal
+  overlay:   { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 },
+  modalBox:  { background: C.card, border: '1px solid ' + C.border, borderRadius: 20, padding: 24, maxWidth: 600, width: '90%', maxHeight: '90vh', overflowY: 'auto' },
+
+  // Pending review card
+  reviewCard: { background: C.card, border: '2px solid ' + C.caution + '55', borderRadius: 16, padding: 20, marginBottom: 16, display: 'grid', gridTemplateColumns: '1fr auto', gap: 16 },
+  photoThumb: { width: 80, height: 60, objectFit: 'cover', borderRadius: 8, border: '1px solid ' + C.border, cursor: 'pointer' },
+  noPhoto:    { width: 80, height: 60, borderRadius: 8, border: '1px dashed ' + C.border, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted, fontSize: 10 },
 };
 
 // ── Stat Card ─────────────────────────────────────────────────────────────────
@@ -38,28 +54,163 @@ function StatCard({ label, value, color, sub }) {
   );
 }
 
-// ── Pin type badge ─────────────────────────────────────────────────────────────
 function TypeBadge({ type }) {
   const color = PIN_COLORS[type] || C.muted;
   return <span style={s.badge(color)}>{PIN_LABELS[type] || type}</span>;
 }
 
-// ── Status badge ───────────────────────────────────────────────────────────────
 function StatusBadge({ status }) {
   const color = status === 'verified' ? C.safe : status === 'rejected' ? C.danger : C.caution;
   return <span style={s.badge(color)}>{status?.toUpperCase()}</span>;
 }
 
+// ── Photo Modal ───────────────────────────────────────────────────────────────
+function PhotoModal({ pin, onClose }) {
+  if (!pin) return null;
+  return (
+    <div style={s.overlay} onClick={onClose}>
+      <div style={s.modalBox} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <TypeBadge type={pin.type} />
+            <StatusBadge status={pin.status} />
+          </div>
+          <button style={{ background: 'none', border: 'none', color: C.muted, fontSize: 20, cursor: 'pointer' }} onClick={onClose}>✕</button>
+        </div>
+
+        {/* Photo */}
+        {pin.photo_url ? (
+          <img
+            src={pin.photo_url}
+            alt="Hazard photo"
+            style={{ width: '100%', maxHeight: 300, objectFit: 'cover', borderRadius: 12, marginBottom: 16, border: '1px solid ' + C.border }}
+          />
+        ) : (
+          <div style={{ background: C.surface, borderRadius: 12, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted, marginBottom: 16, border: '1px dashed ' + C.border }}>
+            📷 No photo submitted
+          </div>
+        )}
+
+        {/* Description */}
+        <div style={{ background: C.surface, borderRadius: 10, padding: 14, marginBottom: 16 }}>
+          <div style={{ color: C.muted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>Description</div>
+          <div style={{ color: C.text, fontSize: 14, lineHeight: 1.6 }}>{pin.description || 'No description provided.'}</div>
+        </div>
+
+        {/* Metadata */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+          {[
+            { label: 'Coordinates', value: `${pin.latitude?.toFixed(5)}N, ${pin.longitude?.toFixed(5)}E` },
+            { label: 'Altitude',    value: `${pin.altitude || 0}m` },
+            { label: 'Votes',       value: pin.votes || 0 },
+            { label: 'Reported',    value: new Date(pin.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) },
+          ].map(m => (
+            <div key={m.label} style={{ background: C.card, borderRadius: 8, padding: 10, border: '1px solid ' + C.border }}>
+              <div style={{ color: C.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 }}>{m.label}</div>
+              <div style={{ color: C.text, fontSize: 13, fontWeight: 600, marginTop: 4 }}>{m.value}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Action buttons — only shown for pending */}
+        {pin.status === 'pending' && (
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              style={{ ...s.btn(C.safe), flex: 1, padding: '10px 0', fontSize: 14 }}
+              onClick={() => { pin._onVerify(pin.id); onClose(); }}
+            >
+              ✓ Verify Report
+            </button>
+            <button
+              style={{ ...s.btn(C.danger), flex: 1, padding: '10px 0', fontSize: 14 }}
+              onClick={() => { pin._onReject(pin.id); onClose(); }}
+            >
+              ✕ Reject Report
+            </button>
+          </div>
+        )}
+
+        {pin.status !== 'pending' && (
+          <div style={{ textAlign: 'center', color: C.muted, fontSize: 13, padding: '8px 0' }}>
+            This report is already <strong style={{ color: pin.status === 'verified' ? C.safe : C.danger }}>{pin.status}</strong>.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Pending Review Row (NGO-focused) ──────────────────────────────────────────
+function PendingRow({ pin, onVerify, onReject, onViewPhoto }) {
+  return (
+    <div style={s.reviewCard}>
+      {/* Left: info */}
+      <div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+          <TypeBadge type={pin.type} />
+          <span style={{ color: C.muted, fontSize: 11 }}>
+            {new Date(pin.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+          </span>
+        </div>
+
+        {/* Description */}
+        <div style={{ color: C.text, fontSize: 13, lineHeight: 1.6, marginBottom: 8, maxWidth: 600 }}>
+          {pin.description || <span style={{ color: C.muted, fontStyle: 'italic' }}>No description provided</span>}
+        </div>
+
+        {/* Photo + coordinates */}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          {pin.photo_url ? (
+            <img
+              src={pin.photo_url}
+              alt="Hazard"
+              style={s.photoThumb}
+              onClick={() => onViewPhoto(pin)}
+              title="Click to enlarge"
+            />
+          ) : (
+            <div style={s.noPhoto}>No photo</div>
+          )}
+          <div>
+            <div style={{ color: C.muted, fontSize: 11 }}>📍 {pin.latitude?.toFixed(4)}N, {pin.longitude?.toFixed(4)}E · {pin.altitude || 0}m</div>
+            <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>👍 {pin.votes || 0} community votes</div>
+          </div>
+          <button
+            style={{ ...s.btn(C.accent), marginLeft: 'auto' }}
+            onClick={() => onViewPhoto(pin)}
+          >
+            View Details
+          </button>
+        </div>
+      </div>
+
+      {/* Right: actions */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center', minWidth: 120 }}>
+        <button style={{ ...s.btn(C.safe), padding: '8px 16px', textAlign: 'center' }} onClick={() => onVerify(pin.id)}>
+          ✓ Verify
+        </button>
+        <button style={{ ...s.btn(C.danger), padding: '8px 16px', textAlign: 'center' }} onClick={() => onReject(pin.id)}>
+          ✕ Reject
+        </button>
+        <button style={{ ...s.btn(C.muted), padding: '6px 16px', textAlign: 'center', fontSize: 11 }} onClick={() => onViewPhoto(pin)}>
+          🔍 Inspect
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── Main App ──────────────────────────────────────────────────────────────────
 export default function App() {
-  const [tab,       setTab]       = useState('overview');
-  const [pins,      setPins]      = useState([]);
-  const [stats,     setStats]     = useState(null);
-  const [loading,   setLoading]   = useState(true);
-  const [search,    setSearch]    = useState('');
-  const [typeFilter,setTypeFilter]= useState('all');
-  const [statFilter,setStatFilter]= useState('all');
-  const [lastRefresh, setLastRefresh] = useState(null);
+  const [tab,        setTab]        = useState('overview');
+  const [pins,       setPins]       = useState([]);
+  const [stats,      setStats]      = useState(null);
+  const [loading,    setLoading]    = useState(true);
+  const [search,     setSearch]     = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [statFilter, setStatFilter] = useState('all');
+  const [lastRefresh,setLastRefresh]= useState(null);
+  const [photoPin,   setPhotoPin]   = useState(null); // pin to show in modal
 
   useEffect(() => { loadAll(); }, []);
 
@@ -90,28 +241,41 @@ export default function App() {
     return matchType && matchStatus && matchSearch;
   });
 
-  const pieData = stats ? Object.entries(stats.byType).map(([name, value]) => ({ name: PIN_LABELS[name] || name, value, color: PIN_COLORS[name] || C.muted })) : [];
+  const pendingPins = pins.filter(p => p.status === 'pending');
+  const pieData     = stats ? Object.entries(stats.byType).map(([name, value]) => ({ name: PIN_LABELS[name] || name, value, color: PIN_COLORS[name] || C.muted })) : [];
+
+  // Attach handlers to pin for modal
+  const pinWithHandlers = photoPin
+    ? { ...photoPin, _onVerify: (id) => handleStatusChange(id, 'verified'), _onReject: (id) => handleStatusChange(id, 'rejected') }
+    : null;
+
+  const NAV_TABS = ['overview', 'review', 'pins', 'analytics', 'export'];
 
   return (
     <div style={s.app}>
+      {/* Photo Modal */}
+      {photoPin && <PhotoModal pin={pinWithHandlers} onClose={() => setPhotoPin(null)} />}
+
       {/* Header */}
       <header style={s.header}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 24 }}>🏔️</span>
           <span style={s.logo}>HillSafe</span>
-          <span style={{ color: C.muted, fontSize: 13 }}>Community Dashboard</span>
+          <span style={{ color: C.muted, fontSize: 13 }}>NGO Dashboard</span>
         </div>
         <nav style={s.nav}>
-          {['overview', 'pins', 'analytics', 'export'].map(t => (
+          {NAV_TABS.map(t => (
             <button key={t} style={s.navBtn(tab === t)} onClick={() => setTab(t)}>
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              {t === 'review'
+                ? `Review ${pendingPins.length > 0 ? `(${pendingPins.length})` : ''}`
+                : t.charAt(0).toUpperCase() + t.slice(1)}
             </button>
           ))}
         </nav>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
           {lastRefresh && <span style={{ color: C.muted, fontSize: 11 }}>Updated {lastRefresh.toLocaleTimeString()}</span>}
           <button style={s.btn(C.accent)} onClick={loadAll} disabled={loading}>
-            {loading ? 'Loading...' : 'Refresh'}
+            {loading ? 'Loading...' : '↻ Refresh'}
           </button>
         </div>
       </header>
@@ -124,7 +288,7 @@ export default function App() {
           </div>
         ) : (
           <>
-            {/* OVERVIEW TAB */}
+            {/* ── OVERVIEW TAB ──────────────────────────────────────────── */}
             {tab === 'overview' && stats && (
               <>
                 <div style={{ marginBottom: 24 }}>
@@ -132,17 +296,27 @@ export default function App() {
                   <p style={{ color: C.muted }}>Real-time HillSafe community data across all districts</p>
                 </div>
 
-                {/* Stat cards */}
                 <div style={s.grid4}>
-                  <StatCard label="Total Pins"      value={stats.total}    color={C.accent}   sub="All time" />
-                  <StatCard label="Verified"         value={stats.verified} color={C.safe}     sub="Community confirmed" />
-                  <StatCard label="Pending Review"   value={stats.pending}  color={C.caution}  sub="Needs confirmation" />
-                  <StatCard label="This Week"        value={stats.recent.length} color={C.orange} sub="New reports" />
+                  <StatCard label="Total Pins"    value={stats.total}          color={C.accent}  sub="All time" />
+                  <StatCard label="Verified"       value={stats.verified}       color={C.safe}    sub="Community confirmed" />
+                  <StatCard label="Pending Review" value={stats.pending}        color={C.caution} sub={stats.pending > 0 ? 'Needs NGO review' : 'All clear!'} />
+                  <StatCard label="This Week"      value={stats.recent.length}  color={C.orange}  sub="New reports" />
                 </div>
 
-                {/* Charts row */}
+                {/* Pending alert banner */}
+                {pendingPins.length > 0 && (
+                  <div style={{ background: C.caution + '11', border: '1px solid ' + C.caution + '44', borderRadius: 12, padding: '14px 20px', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div>
+                      <span style={{ color: C.caution, fontWeight: 700 }}>⚠️ {pendingPins.length} reports awaiting NGO verification</span>
+                      <span style={{ color: C.muted, fontSize: 13, marginLeft: 12 }}>Review photo evidence and descriptions before approving.</span>
+                    </div>
+                    <button style={{ ...s.btn(C.caution), padding: '8px 16px' }} onClick={() => setTab('review')}>
+                      Go to Review →
+                    </button>
+                  </div>
+                )}
+
                 <div style={s.grid2}>
-                  {/* Daily bar chart */}
                   <div style={s.card}>
                     <div style={s.cardTitle}>Reports This Week</div>
                     <ResponsiveContainer width="100%" height={200}>
@@ -155,7 +329,6 @@ export default function App() {
                     </ResponsiveContainer>
                   </div>
 
-                  {/* Pie chart */}
                   <div style={s.card}>
                     <div style={s.cardTitle}>Reports by Type</div>
                     {pieData.length > 0 ? (
@@ -182,7 +355,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Recent pins */}
                 <div style={s.card}>
                   <div style={{ ...s.row, marginBottom: 16 }}>
                     <div style={s.cardTitle}>Recent Reports</div>
@@ -190,18 +362,23 @@ export default function App() {
                   <table style={s.table}>
                     <thead>
                       <tr>
-                        {['Type', 'Description', 'Location', 'Votes', 'Status', 'Time'].map(h => (
+                        {['Type', 'Description', 'Photo', 'Location', 'Votes', 'Status', 'Time'].map(h => (
                           <th key={h} style={s.th}>{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {stats.recent.slice(0, 8).map(p => (
-                        <tr key={p.id} style={{ transition: 'background .15s' }}
+                        <tr key={p.id}
                             onMouseEnter={e => e.currentTarget.style.background = C.surface}
                             onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                           <td style={s.td}><TypeBadge type={p.type} /></td>
-                          <td style={{ ...s.td, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.description || '—'}</td>
+                          <td style={{ ...s.td, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.description || '—'}</td>
+                          <td style={s.td}>
+                            {p.photo_url
+                              ? <img src={p.photo_url} alt="" style={{ width: 40, height: 30, objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }} onClick={() => setPhotoPin(p)} />
+                              : <span style={{ color: C.muted, fontSize: 11 }}>—</span>}
+                          </td>
                           <td style={{ ...s.td, fontSize: 11, color: C.muted }}>{p.latitude?.toFixed(4)}N, {p.longitude?.toFixed(4)}E</td>
                           <td style={{ ...s.td, textAlign: 'center' }}>{p.votes || 0}</td>
                           <td style={s.td}><StatusBadge status={p.status} /></td>
@@ -214,7 +391,39 @@ export default function App() {
               </>
             )}
 
-            {/* PINS TAB */}
+            {/* ── REVIEW TAB (NGO Verification Queue) ───────────────────── */}
+            {tab === 'review' && (
+              <>
+                <div style={{ marginBottom: 20 }}>
+                  <h1 style={{ fontSize: 20, fontWeight: 800 }}>NGO Verification Queue</h1>
+                  <p style={{ color: C.muted, fontSize: 13, marginTop: 4 }}>
+                    {pendingPins.length === 0
+                      ? '✅ All caught up! No pending reports.'
+                      : `${pendingPins.length} report${pendingPins.length > 1 ? 's' : ''} awaiting your review. Check the photo and description before verifying.`}
+                  </p>
+                </div>
+
+                {pendingPins.length === 0 ? (
+                  <div style={{ ...s.card, textAlign: 'center', padding: 60 }}>
+                    <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>All Clear!</div>
+                    <div style={{ color: C.muted }}>No pending reports. Great work!</div>
+                  </div>
+                ) : (
+                  pendingPins.map(pin => (
+                    <PendingRow
+                      key={pin.id}
+                      pin={pin}
+                      onVerify={(id) => handleStatusChange(id, 'verified')}
+                      onReject={(id) => handleStatusChange(id, 'rejected')}
+                      onViewPhoto={(p) => setPhotoPin(p)}
+                    />
+                  ))
+                )}
+              </>
+            )}
+
+            {/* ── PINS TAB ──────────────────────────────────────────────── */}
             {tab === 'pins' && (
               <>
                 <div style={{ ...s.row, marginBottom: 20 }}>
@@ -241,7 +450,7 @@ export default function App() {
                   <table style={s.table}>
                     <thead>
                       <tr>
-                        {['Type', 'Description', 'Coordinates', 'Alt', 'Votes', 'Status', 'Date', 'Actions'].map(h => (
+                        {['Type', 'Description', 'Photo', 'Coordinates', 'Alt', 'Votes', 'Status', 'Date', 'Actions'].map(h => (
                           <th key={h} style={s.th}>{h}</th>
                         ))}
                       </tr>
@@ -252,21 +461,34 @@ export default function App() {
                             onMouseEnter={e => e.currentTarget.style.background = C.surface}
                             onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                           <td style={s.td}><TypeBadge type={p.type} /></td>
-                          <td style={{ ...s.td, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.description || '—'}</td>
+                          <td style={{ ...s.td, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.description || '—'}</td>
+                          <td style={s.td}>
+                            {p.photo_url
+                              ? <img src={p.photo_url} alt="" style={{ width: 44, height: 32, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid ' + C.border }} onClick={() => setPhotoPin(p)} title="Click to view" />
+                              : <span style={{ color: C.muted, fontSize: 11 }}>—</span>}
+                          </td>
                           <td style={{ ...s.td, fontSize: 11, color: C.muted }}>{p.latitude?.toFixed(4)}N<br />{p.longitude?.toFixed(4)}E</td>
                           <td style={{ ...s.td, textAlign: 'center' }}>{p.altitude || 0}m</td>
                           <td style={{ ...s.td, textAlign: 'center', fontWeight: 700, color: C.accent }}>{p.votes || 0}</td>
                           <td style={s.td}><StatusBadge status={p.status} /></td>
                           <td style={{ ...s.td, fontSize: 11, color: C.muted }}>{new Date(p.created_at).toLocaleDateString('en-IN')}</td>
                           <td style={s.td}>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              {p.status !== 'verified' && (
-                                <button style={s.btn(C.safe)} onClick={() => handleStatusChange(p.id, 'verified')}>Verify</button>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              {/* FIX: Only show verify/reject for PENDING pins */}
+                              {p.status === 'pending' && (
+                                <>
+                                  <button style={s.btn(C.safe)}    onClick={() => handleStatusChange(p.id, 'verified')}>Verify</button>
+                                  <button style={s.btn(C.danger)}  onClick={() => handleStatusChange(p.id, 'rejected')}>Reject</button>
+                                </>
                               )}
-                              {p.status !== 'rejected' && (
-                                <button style={s.btn(C.caution)} onClick={() => handleStatusChange(p.id, 'rejected')}>Reject</button>
+                              {p.status === 'verified' && (
+                                <button style={s.btn(C.caution)} onClick={() => handleStatusChange(p.id, 'rejected')}>Revoke</button>
                               )}
-                              <button style={s.btn(C.danger)} onClick={() => handleDelete(p.id)}>Del</button>
+                              {p.status === 'rejected' && (
+                                <button style={s.btn(C.safe)}    onClick={() => handleStatusChange(p.id, 'verified')}>Re-verify</button>
+                              )}
+                              <button style={s.btn(C.muted)}    onClick={() => setPhotoPin(p)}>👁</button>
+                              <button style={s.btn(C.danger)}   onClick={() => handleDelete(p.id)}>Del</button>
                             </div>
                           </td>
                         </tr>
@@ -280,16 +502,15 @@ export default function App() {
               </>
             )}
 
-            {/* ANALYTICS TAB */}
+            {/* ── ANALYTICS TAB ─────────────────────────────────────────── */}
             {tab === 'analytics' && stats && (
               <>
                 <h1 style={{ fontSize: 20, fontWeight: 800, marginBottom: 20 }}>Analytics</h1>
 
-                {/* Type breakdown */}
                 <div style={s.card}>
                   <div style={s.cardTitle}>Reports by Hazard Type</div>
                   <ResponsiveContainer width="100%" height={280}>
-                    <BarChart data={Object.entries(stats.byType).map(([type, count]) => ({ type: PIN_LABELS[type] || type, count, color: PIN_COLORS[type] }))} layout="vertical">
+                    <BarChart data={Object.entries(stats.byType).map(([type, count]) => ({ type: PIN_LABELS[type] || type, count }))} layout="vertical">
                       <XAxis type="number" tick={{ fill: C.muted, fontSize: 11 }} axisLine={false} />
                       <YAxis dataKey="type" type="category" tick={{ fill: C.text, fontSize: 12 }} axisLine={false} tickLine={false} width={100} />
                       <Tooltip contentStyle={{ background: C.surface, border: '1px solid ' + C.border, borderRadius: 8, color: C.text }} />
@@ -302,7 +523,6 @@ export default function App() {
                   </ResponsiveContainer>
                 </div>
 
-                {/* Summary stats */}
                 <div style={{ ...s.grid4, marginTop: 20 }}>
                   <StatCard label="Verification Rate" value={stats.total > 0 ? Math.round((stats.verified / stats.total) * 100) + '%' : '0%'} color={C.safe} />
                   <StatCard label="Avg Votes/Pin"     value={pins.length > 0 ? (pins.reduce((a, p) => a + (p.votes || 0), 0) / pins.length).toFixed(1) : 0} color={C.accent} />
@@ -310,16 +530,15 @@ export default function App() {
                   <StatCard label="Total This Week"   value={stats.recent.length} color={C.orange} />
                 </div>
 
-                {/* Altitude distribution */}
                 <div style={{ ...s.card, marginTop: 0 }}>
-                  <div style={s.cardTitle}>Altitude Distribution of Reports</div>
+                  <div style={s.cardTitle}>Altitude Distribution</div>
                   <ResponsiveContainer width="100%" height={220}>
                     <BarChart data={[
-                      { range: '0-200m',    count: pins.filter(p => (p.altitude || 0) < 200).length    },
-                      { range: '200-500m',  count: pins.filter(p => (p.altitude || 0) >= 200 && (p.altitude || 0) < 500).length  },
-                      { range: '500-800m',  count: pins.filter(p => (p.altitude || 0) >= 500 && (p.altitude || 0) < 800).length  },
+                      { range: '0-200m',    count: pins.filter(p => (p.altitude || 0) < 200).length },
+                      { range: '200-500m',  count: pins.filter(p => (p.altitude || 0) >= 200 && (p.altitude || 0) < 500).length },
+                      { range: '500-800m',  count: pins.filter(p => (p.altitude || 0) >= 500 && (p.altitude || 0) < 800).length },
                       { range: '800-1400m', count: pins.filter(p => (p.altitude || 0) >= 800 && (p.altitude || 0) < 1400).length },
-                      { range: '1400m+',   count: pins.filter(p => (p.altitude || 0) >= 1400).length   },
+                      { range: '1400m+',   count: pins.filter(p => (p.altitude || 0) >= 1400).length },
                     ]}>
                       <XAxis dataKey="range" tick={{ fill: C.muted, fontSize: 11 }} axisLine={false} tickLine={false} />
                       <YAxis tick={{ fill: C.muted, fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -331,7 +550,7 @@ export default function App() {
               </>
             )}
 
-            {/* EXPORT TAB */}
+            {/* ── EXPORT TAB ────────────────────────────────────────────── */}
             {tab === 'export' && (
               <>
                 <h1 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Export Data</h1>
@@ -341,14 +560,14 @@ export default function App() {
                   <div style={s.card}>
                     <div style={s.cardTitle}>Export All Pins</div>
                     <p style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 1.6 }}>
-                      Download all {pins.length} community pins as CSV file. Compatible with Excel, Google Sheets, and NDMA portal.
+                      Download all {pins.length} community pins as CSV. Compatible with Excel, Google Sheets, and NDMA portal.
                     </p>
                     <div style={{ display: 'flex', gap: 10 }}>
                       <button style={{ ...s.btn(C.safe), padding: '10px 20px', fontSize: 14 }} onClick={() => exportToCSV(pins)}>
-                        Download All Pins CSV
+                        All Pins CSV
                       </button>
                       <button style={{ ...s.btn(C.accent), padding: '10px 20px', fontSize: 14 }} onClick={() => exportToCSV(pins.filter(p => p.status === 'verified'))}>
-                        Verified Only CSV
+                        Verified Only
                       </button>
                     </div>
                   </div>
@@ -356,32 +575,12 @@ export default function App() {
                   <div style={s.card}>
                     <div style={s.cardTitle}>Export Filtered Pins</div>
                     <p style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 1.6 }}>
-                      Export only the pins matching your current filters from the Pins tab.
+                      Export only pins matching your current filters.
                     </p>
                     <button style={{ ...s.btn(C.caution), padding: '10px 20px', fontSize: 14 }} onClick={() => exportToCSV(filteredPins)}>
-                      Download Filtered CSV ({filteredPins.length} pins)
+                      Filtered CSV ({filteredPins.length} pins)
                     </button>
                   </div>
-                </div>
-
-                {/* NDMA submission guide */}
-                <div style={s.card}>
-                  <div style={s.cardTitle}>Submitting to NDMA Open Data Portal</div>
-                  {[
-                    { step: '1', text: 'Export verified pins as CSV using button above' },
-                    { step: '2', text: 'Go to https://data.gov.in — India Open Data Portal' },
-                    { step: '3', text: 'Register as data contributor (free)' },
-                    { step: '4', text: 'Upload CSV under category: Disaster Management > Terrain Hazards' },
-                    { step: '5', text: 'Add description: HillSafe Community Reports — district name, date range' },
-                    { step: '6', text: 'Submit for review — usually approved within 7 days' },
-                  ].map(item => (
-                    <div key={item.step} style={{ display: 'flex', gap: 16, padding: '10px 0', borderBottom: '1px solid ' + C.border, alignItems: 'flex-start' }}>
-                      <div style={{ width: 28, height: 28, borderRadius: 14, background: C.accent + '33', border: '1px solid ' + C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <span style={{ color: C.accent, fontWeight: 700, fontSize: 12 }}>{item.step}</span>
-                      </div>
-                      <span style={{ color: C.text, fontSize: 14, paddingTop: 4 }}>{item.text}</span>
-                    </div>
-                  ))}
                 </div>
               </>
             )}
@@ -389,9 +588,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer */}
       <footer style={{ borderTop: '1px solid ' + C.border, padding: '16px 24px', textAlign: 'center' }}>
-        <span style={{ color: C.muted, fontSize: 12 }}>HillSafe Community Dashboard · Built for India's Hilly Regions · Open Source</span>
+        <span style={{ color: C.muted, fontSize: 12 }}>HillSafe NGO Dashboard · Built for India's Hilly Regions · Open Source</span>
       </footer>
     </div>
   );
