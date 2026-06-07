@@ -82,7 +82,7 @@ function PhotoModal({ pin, onClose }) {
         {pin.photo_url ? (
           <img
             src={pin.photo_url}
-            alt="Hazard photo"
+            alt="Reported hazard"
             style={{ width: '100%', maxHeight: 300, objectFit: 'cover', borderRadius: 12, marginBottom: 16, border: '1px solid ' + C.border }}
           />
         ) : (
@@ -163,7 +163,7 @@ function PendingRow({ pin, onVerify, onReject, onViewPhoto }) {
           {pin.photo_url ? (
             <img
               src={pin.photo_url}
-              alt="Hazard"
+              alt="Reported hazard location"
               style={s.photoThumb}
               onClick={() => onViewPhoto(pin)}
               title="Click to enlarge"
